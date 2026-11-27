@@ -6,7 +6,7 @@ import pytest
 pytestmark = pytest.mark.manual
 
 from iantirta.media import DriveStorage
-from iantirta.media.cloud_storage.storage_gdrive import ENV_DRIVE_USER_TOKEN
+from iantirta.media.constants import DEFAULT_DRIVE_USER_TOKEN_ENV
 
 
 @pytest.fixture
@@ -64,7 +64,7 @@ def test_api_drive_upload_file_will_use_the_same_encode(drive_api: DriveStorage,
 def test_api_drive_get_credentials(drive_api: DriveStorage):
     from google.oauth2.credentials import Credentials
 
-    user_token = os.environ[ENV_DRIVE_USER_TOKEN]
+    user_token = os.environ[DEFAULT_DRIVE_USER_TOKEN_ENV]
     creds = drive_api.get_credentials(user_token=user_token)
     assert creds is not None
     assert isinstance(creds, Credentials)

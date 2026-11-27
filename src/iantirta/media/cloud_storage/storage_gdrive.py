@@ -61,7 +61,6 @@ class DriveStorage(StorageMixin):
 
     # Override
 
-    @abstractmethod
     @property
     def download_endpoint(self) -> str:
         return ''

@@ -1,9 +1,9 @@
-# # Part of Iantirta.com
-# # See LICENSE file for full copyright and licensing details.
+# Part of Iantirta.com
+# See LICENSE file for full copyright and licensing details.
 
-# from __future__ import annotations
+from __future__ import annotations
 
-# import pytest
+import pytest
 
 # from iantirta.media.song_lyrics.lyrics_solver import (
 #     clean_title,
