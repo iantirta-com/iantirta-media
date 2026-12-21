@@ -209,7 +209,7 @@ class LyricCandidates:
             and not self.candidates[k].instrumental
         ), key=points.get, default=None)
         best_can = self.candidates[best_can_idx]
-        return best_can.plainLyrics
+        return best_can
 
 
 @dataclass
@@ -315,7 +315,7 @@ class LyricSolver:
                 logger=self.logger
             )
 
-            return res
+            return cans._resolve_best()
         self.logger.debug(
             'No direct search for `%s` is not found.',
             title
