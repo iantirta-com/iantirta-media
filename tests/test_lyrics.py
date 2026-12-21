@@ -10,12 +10,32 @@ import pytest
 #     _duration_score,
 #     _iter_title,
 # )
-# from iantirta.media import (
-#     get_lyric,
+from iantirta.media import (
+    get_lyric,
 #     BaseHTTP,
 #     LyricsSolver,
 #     LyricMetadata
-# )
+)
+
+@pytest.fixture
+def vm():
+    return {
+        'title': 'Yves V & Cat Dealers  - Just Wanna Be Loved (feat. Coldabank) [HAWK. Remix] (Official Audio)',
+        'artist': "Spinnin' Records",
+        'duration': 181
+    }
+
+
+def test_get_lyric(vm):
+    res = get_lyric(**vm)
+
+
+if __name__ == "__main__":
+    import sys
+    import logging
+    from iantirta.telemetry import netsvc
+    netsvc.setup_logger("iantirta", default_level=logging.DEBUG)
+    sys.exit(pytest.main(['-v', '-s', __file__]))
 
 
 # @pytest.mark.parametrize(

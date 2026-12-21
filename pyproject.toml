@@ -53,7 +53,7 @@ dependencies = [
 
 [project.optional-dependencies]
 video = ["yt-dlp"]
-lyrics = ["requests", "iantirta-text"]
+lyrics = ["requests", "iantirta-text", 'yaml']
 
 drive = ['google-auth', 'google-api-python-client', 'google-auth-oauthlib']
 hf = ['huggingface_hub']

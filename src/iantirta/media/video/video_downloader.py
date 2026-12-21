@@ -120,11 +120,12 @@ class VideoDownloader:
         return {
             "cookiefile": self.cookiefile,
             "format": (
-                "bestvideo[height<=720][ext=mp4]+"
+                "bestvideo[height<=1080][ext=mp4]+"
                 "bestaudio[ext=m4a]/best[ext=mp4]/best"
             ),
             "merge_output_format": "mp4",
             "outtmpl": str(Path(self.output_dir) / "%(title)s.%(ext)s"),
+            "concurrent_fragments": 8,
             "noplaylist": True,
 
             "quiet": not self.logger.getEffectiveLevel() == logging.DEBUG,

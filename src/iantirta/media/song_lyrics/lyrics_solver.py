@@ -1,18 +1,20 @@
 
 import logging
 import re
+import warnings
+import yaml
 from collections.abc import Iterator
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, field
 
 import requests.exceptions
 
-from iantirta.media._http._http import BaseHTTP
-
-from .errors import LyricNotFound
+from .. import __version__, BaseHTTP
+from .errors import LyricNotFound, LyricIsInstrumental
 
 __all__ = [
     "LyricMetadata",
     "LyricsSolver",
+    "LyricSolver",
     "get_lyric",
 ]
 
@@ -31,6 +33,39 @@ YOUTUBE_NOISE_WORDS = [
     "4k", "8k", "remastered", "remaster", "karaoke", "instrumental",
     "cover", "speed up", "slowed", "reverb", "nightcore"
 ]
+
+
+@dataclass(slots=True, frozen=True)
+class LyricFile:
+    version: float
+    metadata: dict
+    lines: list = field(default_factory=list)
+    plain: str = field(default='', repr=False)
+
+
+@dataclass(slots=True, frozen=True)
+class LyricCandidate:
+    """
+    Used for data clearance for lyric from api.
+    """
+    id: int
+    trackName: str
+    artistName: str
+    albumName: str
+    duration: float
+    name: str
+    plainLyrics: str
+
+    instrumental: bool
+    hasWordSync: bool
+    lyricsfile: str
+
+    @classmethod
+    def from_dict(cls, **datas):
+        valid_keys = {f.name for f in fields(cls)}
+        valid_datas = {k: v for k, v in datas.items() if k in valid_keys}
+        
+        return cls(**valid_datas)
 
 
 def _duration_score(
@@ -66,25 +101,11 @@ def _duration_score(
 
 @dataclass
 class LyricMetadata:
-    id: int
-    trackName: str
-    artistName: str
-    albumName: str
-    duration: float
-    name: str
-    plainLyrics: str
 
     score: float | None = None
     title_score: float | None = None
     artist_score: float | None = None
     duration_score: float | None = None
-
-    @classmethod
-    def from_dict(cls, **datas):
-        valid_keys = {f.name for f in fields(cls)}
-        valid_datas = {k: v for k, v in datas.items() if k in valid_keys}
-        
-        return cls(**valid_datas)
 
     def make_score(self, title: str, artist: str, duration: float, *, logger=None) -> None:
         from iantirta.text import similarity
@@ -115,11 +136,11 @@ def clean_title(title: str) -> str:
 
     title = title.strip()
 
-    YOUTUBE_TRANSLATE_RE.sub(title, "")
+    YOUTUBE_TRANSLATE_RE.sub("", title)
 
     title = text_utils.normalize(title, kaldi=True)
     title = text_utils.filter_text(title, YOUTUBE_NOISE_WORDS)
-    
+
     return title.strip(" -–—")
 
 
@@ -131,7 +152,55 @@ def _iter_title(title: str) -> Iterator[str]:
 
 
 @dataclass
-class LyricsSolver:
+class LyricCandidates:
+    candidates: list[LyricCandidate]
+    expected_artists: list[str]
+    expected_duration: float
+    logger: logging.Logger
+
+    def __post_init__(self):
+        self.logger.debug(
+            "LyricsCandidate: %d",
+            len(self.candidates)
+        )
+        self._resolve_best()
+
+    def _resolve_best(self):
+        points = {}
+        print(self.expected_artists)
+        for i, can in enumerate(self.candidates):
+            print(can.artistName)
+            if can.instrumental:
+                self.logger.warning(
+                    "Skipping %d because its instrumental",
+                    can.id
+                )
+                points[i] = 0
+                continue
+            if can.duration == self.expected_duration:
+                points[i] = 0.5
+            if can.hasWordSync:
+                lf = LyricFile(**yaml.safe_load(can.lyricsfile))
+                has_word_start_end_ts = False
+                for line in lf.lines:
+                    for word in line['words']:
+                        if word.get('start_ms') and word.get('end_ms'):
+                            has_word_start_end_ts = True
+                        else:
+                            # since we're not entirely sure if
+                            # end_ms is available for each words
+                            # and we wanna only add a duration out of it
+                            # we set it to False if its not exist
+                            has_word_start_end_ts = False
+                if has_word_start_end_ts:
+                    points[i] += 0.5
+        print(points)
+        best_can_idx = max(points, key=points.get)
+        best_can = self.candidates[best_can_idx]
+        print(best_can)
+
+@dataclass
+class LyricSolver:
     title: str
     artist: str
     duration: float
@@ -147,6 +216,10 @@ class LyricsSolver:
             self.logger = _logger
 
         self.http_api = BaseHTTP()
+        app_user_agent = f'iantirta.media ({__version__}) https://iantirta.com'
+        self.http_api.session.headers["Lrclib-Client"] = app_user_agent
+        self.http_api.session.headers["Lrclib-Client"] = app_user_agent
+        self.http_api.session.headers['Lrclib-App-Id'] = '4MctqNgAeIZ_dt8u6P8qPbyz7U-OqrSdJAWRj79dMmU' 
 
     def _lrclib_search(self, params):
         """Lrclib api search
@@ -186,7 +259,7 @@ class LyricsSolver:
 
         title = clean_title(self.title)
         self.logger.debug(f"Clean Title: {title}")
-        
+
         title_candidates = []
         artist_candidates = []
 
@@ -216,6 +289,20 @@ class LyricsSolver:
             # means that title doesnt have any artist name in it.
             title_candidates.append(title)
             artist_candidates.append(self.artist)
+
+        res = self._lrclib_search({'q': title})
+        if res:
+            cans = LyricCandidates(
+                candidates=[
+                    LyricCandidate.from_dict(**r)
+                    for r in res
+                ],
+                expected_artists=artist_candidates,
+                expected_duration=self.duration,
+                logger=self.logger
+            )
+
+            return res
 
         self.logger.debug(f"Title candidates={title_candidates}, Artist candidates={artist_candidates}")
 
@@ -326,8 +413,20 @@ class LyricsSolver:
         return self._resolved
 
 
+@dataclass
+class LyricsSolver(LyricSolver):
+    def __post_init__(self):
+        super().__post_init__()
+        warnings.warn(
+            f"{self.__class__!r} has been deprecated since 0.1.3 and is completely "
+            "empty, new class is `LyricSolver`",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+
+
 def get_lyric(title: str, artist: str, duration: float, *, logger=None) -> LyricMetadata:
-    return LyricsSolver(title=title, artist=artist, duration=duration, logger=logger).resolved
+    return LyricSolver(title=title, artist=artist, duration=duration, logger=logger).resolved
 
 
 if __name__ == "__main__":
@@ -346,9 +445,9 @@ if __name__ == "__main__":
     #     349
     # )
     lyric = LyricsSolver(
-        "The Panturas - You and Me Against the World (Official Music Video)",
-        "The Panturas",
-        220
+        'Unknown Brain & Steve Andreas - Slow (feat. Laurell & Haj) [Official Lyric Video]',
+        "Spinnin' Records",
+        131
     )
     print(
         lyric.resolved

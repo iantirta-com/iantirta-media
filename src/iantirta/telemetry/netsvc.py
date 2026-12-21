@@ -219,6 +219,16 @@ def reset_logger():
 
     logging.setLogRecordFactory(_default_logging_logRecordFactory)
 
+
+STATS = 25
+
+logging.STATS = STATS
+logging.addLevelName(STATS, "STATS")
+logging._levelToName[STATS] = "STATS"  # displayed as info in log
+logging.Logger.stats = \
+    lambda self, msg, *args, **kwargs: self.log(STATS, msg, *args, **kwargs)
+
+
 if __name__ == "__main__":
     setup_logger("iantirta", default_level=logging.DEBUG)
     logger = logging.getLogger(__name__)

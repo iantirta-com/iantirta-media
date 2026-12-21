@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import time
+import random
 from abc import abstractmethod
 from collections.abc import Generator, Iterable
 from contextlib import ExitStack, contextmanager
@@ -14,6 +15,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 from requests.exceptions import ConnectionError, HTTPError, Timeout
 
+from .. import __version__
 from .. import progress_bar
 
 __all__ = [
@@ -168,6 +170,7 @@ class BaseHTTP:
 
         self.session = get_http_session()
         self.logger = logger or _logger
+        self.add_user_agent(f'iantirta.media ({__version__}) https://iantirta.com')
 
     def _inner_request(
         self,
@@ -211,6 +214,15 @@ class BaseHTTP:
                     ): # RateLimit
                         ratelimit_reset = header_metadata.ratelimit_info.reset_in_seconds
                     elif header_metadata.retry_after is not None:
+                        try:
+                            res_body = res.json()
+                        except Exception:
+                            res_body = res.text
+                        self.logger.debug(
+                            "StatusCode: %d, Retrying After: %d, on Attempt: %d, ResponseBody: %r",
+                            response.status_code, header_metadata.retry_after,
+                            attempt, res_body
+                        )
                         ratelimit_reset = header_metadata.retry_after
     
                     return True  # Should retry
@@ -236,12 +248,19 @@ class BaseHTTP:
                 else:
                     raise
 
-            actual_sleep = float(ratelimit_reset) + 1.0 if ratelimit_reset is not None else sleep_time
+            actual_sleep = float(ratelimit_reset) + random.uniform(0, 1) if ratelimit_reset is not None else sleep_time
             time.sleep(actual_sleep)
 
             # Update sleep time for next retry
             sleep_time = min(max_wait_time, sleep_time * 2)  # Exponential backoff
-    
+
+    def add_user_agent(self, user_agent: str) -> None:
+        """
+        Add User Agent to the first of current user agent.
+        """
+        current_user_agent = self.session.headers['User-Agent']
+        self.session.headers['User-Agent'] = user_agent + '; ' + current_user_agent
+
     @abstractmethod
     def raise_for_status(self, res: requests.Response) -> None:
         """To Be Override by child"""
