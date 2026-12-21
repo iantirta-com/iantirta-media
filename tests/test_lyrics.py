@@ -12,10 +12,11 @@ import pytest
 # )
 from iantirta.media import (
     get_lyric,
-#     BaseHTTP,
-#     LyricsSolver,
-#     LyricMetadata
+    #     BaseHTTP,
+    #     LyricsSolver,
+    #     LyricMetadata
 )
+
 
 @pytest.fixture
 def vm():
@@ -31,8 +32,9 @@ def test_get_lyric(vm):
 
 
 if __name__ == "__main__":
-    import sys
     import logging
+    import sys
+
     from iantirta.telemetry import netsvc
     netsvc.setup_logger("iantirta", default_level=logging.DEBUG)
     sys.exit(pytest.main(['-v', '-s', __file__]))

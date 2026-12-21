@@ -2,14 +2,15 @@
 import logging
 import re
 import warnings
-import yaml
 from collections.abc import Iterator
-from dataclasses import dataclass, fields, field
+from dataclasses import dataclass, field, fields
 
+import iantirta.text as text_utils
 import requests.exceptions
+import yaml
 
-from .. import __version__, BaseHTTP
-from .errors import LyricNotFound, LyricIsInstrumental
+from .. import BaseHTTP, __version__
+from .errors import LyricIsInstrumental, LyricNotFound
 
 __all__ = [
     "LyricMetadata",
@@ -160,16 +161,23 @@ class LyricCandidates:
 
     def __post_init__(self):
         self.logger.debug(
-            "LyricsCandidate: %d",
+            "Total LyricsCandidates: %d",
             len(self.candidates)
         )
         self._resolve_best()
 
     def _resolve_best(self):
+        # This could still be used to add language,
+        # word duration per LRCLIB api
         points = {}
-        print(self.expected_artists)
         for i, can in enumerate(self.candidates):
-            print(can.artistName)
+            points[i] = 0
+            for artist in self.expected_artists:
+                points[i] += text_utils.similarity(
+                    artist, text_utils.normalize(
+                        can.artistName, kaldi=True
+                    )
+                )
             if can.instrumental:
                 self.logger.warning(
                     "Skipping %d because its instrumental",
@@ -194,10 +202,15 @@ class LyricCandidates:
                             has_word_start_end_ts = False
                 if has_word_start_end_ts:
                     points[i] += 0.5
-        print(points)
-        best_can_idx = max(points, key=points.get)
+
+        best_can_idx = max((
+            k for k, v in points.items()
+            if v > 0
+            and not self.candidates[k].instrumental
+        ), key=points.get, default=None)
         best_can = self.candidates[best_can_idx]
-        print(best_can)
+        return best_can.plainLyrics
+
 
 @dataclass
 class LyricSolver:
