@@ -316,6 +316,10 @@ class LyricSolver:
             )
 
             return res
+        self.logger.debug(
+            'No direct search for `%s` is not found.',
+            title
+        )
 
         self.logger.debug(f"Title candidates={title_candidates}, Artist candidates={artist_candidates}")
 
