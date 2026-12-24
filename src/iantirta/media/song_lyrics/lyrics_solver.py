@@ -320,6 +320,7 @@ class LyricSolver:
             'No direct search for `%s` is not found.',
             title
         )
+        raise LyricNotFound("No lyric have been found")
 
         self.logger.debug(f"Title candidates={title_candidates}, Artist candidates={artist_candidates}")
 
